@@ -22,15 +22,26 @@ namespace aspdotnetauth.Controllers
         public static User user = new();
 
         [HttpPost("register")]
-        public async Task<ActionResult<User>> Register(UserDto request)
+        public async Task<IActionResult> Register([FromBody] RegisterUserDto dto)
         {
-           var user = await authService.RegisterAsync(request);
-            if (user == null) 
-            {
-                return BadRequest("Username already exists.");
-            }
+            if (!ModelState.IsValid)
+                return BadRequest(ModelState);
 
-            return Ok(user);
+            var user = await authService.RegisterAsync(dto);
+
+            if (user == null)
+                return Conflict(new { message = "Username already exists" });
+
+            return Ok(new
+            {
+                message = "User registered successfully",
+                user = new
+                {
+                    user.Id,
+                    user.Username,
+                    user.Role
+                }
+            });
         }
 
         [HttpPost("login")]

@@ -31,8 +31,27 @@ namespace aspdotnetauth.Controllers
             return Ok(glid);
         }
 
+        [HttpPost("bulk")]
+        public async Task<IActionResult> CreateBulk(List<GeneralLedgerAddDto> dtos)
+        {
+            if (dtos == null || dtos.Count == 0)
+                return BadRequest("No records provided.");
+
+            try
+            {
+                await _service.CreateBulkAsync(dtos);
+                return Ok(new { message = "Bulk insert completed successfully." });
+            }
+            catch (Exception ex)
+            {
+                // Optionally log the error (e.g., using ILogger)
+                return StatusCode(500, new { message = "An error occurred during bulk insert.", details = ex.Message });
+            }
+        }
+
+
         [HttpPut("{id}")]
-        public async Task<IActionResult> Update(int id, GeneralLedgerDto dto)
+        public async Task<IActionResult> Update(int id, GeneralLedgerAddDto dto)
         {
             if (id != dto.Id) return NotFound();
 

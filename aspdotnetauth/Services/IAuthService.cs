@@ -5,7 +5,7 @@ namespace aspdotnetauth.Services
 {
     public interface IAuthService
     {
-        Task<User?> RegisterAsync(UserDto request);
+        Task<User?> RegisterAsync(RegisterUserDto request);
         Task<TokenResponseDto?> LoginAsync(UserDto request);
 
         Task<TokenResponseDto?> RefreshTokenAsync(RefreshTokenRequestDto request);
@@ -22,5 +22,6 @@ namespace aspdotnetauth.Services
         Task UpdateUserAsync(User user);
 
         Task SendOtpEmailAsync(string email, string otp);
+
     }
 }

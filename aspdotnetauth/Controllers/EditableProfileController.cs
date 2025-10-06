@@ -3,6 +3,7 @@ using aspdotnetauth.Models;
 using aspdotnetauth.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
 
 namespace aspdotnetauth.Controllers
@@ -52,5 +53,41 @@ namespace aspdotnetauth.Controllers
 
             return NoContent();
         }
+
+        [HttpGet("search")]
+        public async Task<IActionResult> Search([FromQuery] string q)
+        {
+            var results = await _service.SearchAsync(q);
+
+            if (!results.Any())
+                return BadRequest(new { error = "Enter at least 2 characters." });
+
+            return Ok(results);
+        }
+
+        [HttpPost("{userId}/upload-profile-img")]
+        public async Task<IActionResult> UploadProfileImg(Guid userId, IFormFile file)
+        {
+            try
+            {
+                var profileImgPath = await _service.UploadProfileImageAsync(userId, file);
+                return Ok(new { ProfileImg = profileImgPath });
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(ex.Message);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return NotFound(ex.Message);
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, $"Unexpected error: {ex.Message}");
+            }
+        }
+
+
+
     }
 }

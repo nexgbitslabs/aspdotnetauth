@@ -12,5 +12,9 @@ namespace aspdotnetauth.Services
 
         Task<JobTitleDto?> UpdateAsync(int id, JobTitleDto dto);
         Task<bool> DeleteAsync(int id);
+
+        Task<IEnumerable<JobTitleDto>> SearchAsync(string query);
+
+
     }
 }

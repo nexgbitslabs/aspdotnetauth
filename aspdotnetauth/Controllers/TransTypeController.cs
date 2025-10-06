@@ -63,5 +63,16 @@ namespace aspdotnetauth.Controllers
             if (!success) return NotFound();
             return NoContent();
         }
+
+        [HttpGet("search")]
+        public async Task<IActionResult> Search([FromQuery] string q)
+        {
+            var results = await _service.SearchAsync(q);
+
+            if (!results.Any())
+                return BadRequest(new { error = "Enter at least 2 characters." });
+
+            return Ok(results);
+        }
     }
 }

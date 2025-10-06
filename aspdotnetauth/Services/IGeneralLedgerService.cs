@@ -6,8 +6,8 @@ namespace aspdotnetauth.Services
     {
         Task<IEnumerable<GeneralLedgerDto>> GetAllAsync();
         Task<GeneralLedgerDto> GetByIdAsync(int id);
-        Task<GeneralLedgerDto> CreateAsync(GeneralLedgerDto dto);
-        Task<GeneralLedgerDto?> UpdateAsync(int id, GeneralLedgerDto dto);
+        Task<BulkInsertSummaryDto> CreateBulkAsync(List<GeneralLedgerAddDto> dtos);
+        Task<string?> UpdateAsync(int id, GeneralLedgerAddDto dto);
         Task<bool> DeleteAsync(int id);
     }
 }

@@ -1,6 +1,7 @@
 ﻿using aspdotnetauth.Data;
 using aspdotnetauth.Entities;
 using aspdotnetauth.Models;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace aspdotnetauth.Services
@@ -74,123 +75,164 @@ namespace aspdotnetauth.Services
 
             };
         }
-       
-        public async Task<GeneralLedgerDto> CreateAsync(GeneralLedgerDto dto)
+
+
+        private async Task RecalculateBalancesForMemberAsync(Guid memberId)
         {
-            // Map DTO to entity
-            var entity = new GeneralLedger
-            {
-                TransactionId = dto.TransactionId,
-                GlTransDesc = dto.GlTransDesc,
-                UserId = dto.UserId,
-                OpTypeId = dto.OpTypeId,
-                GlTransDate = dto.GlTransDate,
-                GlStaffId = dto.GlStaffId,
-                GlMember = dto.GlMember,
-                GlPostingDate = dto.GlPostingDate,
-                GlDebitAmt = dto.GlDebitAmt,
-                GlCreditAmt = dto.GlCreditAmt,
-                GlBalance = dto.GlBalance,
-                GlFiscalYear = dto.GlFiscalYear,
-                GlProjectCode = dto.GlProjectCode,
-                GlTimestamp = dto.GlTimestamp
-            };
+            var ledgers = await _context.GeneralLedgers
+                .Where(x => x.GlMember == memberId)
+                .OrderBy(x => x.GlPostingDate)
+                .ThenBy(x => x.Id)
+                .ToListAsync();
 
-            // Add and save
-            _context.GeneralLedgers.Add(entity);
+            decimal runningBalance = 0;
+
+            foreach (var ledger in ledgers)
+            {
+                if (ledger.OpTypeId == /* Credit Id */ 1)
+                {
+                    runningBalance += ledger.GlCreditAmt;
+                }
+                else if (ledger.OpTypeId == /* Debit Id */ 2)
+                {
+                    runningBalance -= ledger.GlDebitAmt;
+                }
+
+                ledger.GlBalance = runningBalance;
+            }
+
             await _context.SaveChangesAsync();
+        }
 
-            // Load navigation properties for mapping
-            await _context.Entry(entity).Reference(ru => ru.User).LoadAsync();
-            await _context.Entry(entity).Reference(ractype => ractype.GlAccOpsType).LoadAsync();
-            await _context.Entry(entity).Reference(rstaff => rstaff.UserStaff).LoadAsync();
-            await _context.Entry(entity).Reference(rmem => rmem.UserMember).LoadAsync();
-            await _context.Entry(entity).Reference(rpj => rpj.ProjectCodes).LoadAsync();
+        public async Task<BulkInsertSummaryDto> CreateBulkAsync(List<GeneralLedgerAddDto> dtos)
+        {
+            if (dtos == null || !dtos.Any())
+                return new BulkInsertSummaryDto
+                {
+                    Message = "No records provided.",
+                    InsertedCount = 0,
+                    AffectedMembers = new List<MemberSummaryDto>()
+                };
 
-            // Map back to DTO
-            return new GeneralLedgerDto
+            using var transaction = await _context.Database.BeginTransactionAsync();
+
+            try
             {
-                Id = entity.Id,
-                TransactionId = entity.TransactionId,
-                GlTransDesc = entity.GlTransDesc,
-                UserId = entity.UserId,
-                User = entity.User,
-                OpTypeId = entity.OpTypeId,
-                GlAccOpsType = entity.GlAccOpsType,
-                GlTransDate = entity.GlTransDate,
-                GlStaffId = entity.GlStaffId,
-                UserStaff = entity.UserStaff,
-                GlMember = entity.GlMember,
-                UserMember = entity.UserMember,
-                GlPostingDate = entity.GlPostingDate,
-                GlDebitAmt = entity.GlDebitAmt,
-                GlCreditAmt = entity.GlCreditAmt,
-                GlBalance = entity.GlBalance,
-                GlFiscalYear = entity.GlFiscalYear,
-                GlProjectCode = entity.GlProjectCode,
-                ProjectCodes = entity.ProjectCodes,
-                GlTimestamp = entity.GlTimestamp
-            };
+                var affectedMembers = new HashSet<Guid>();
+                var memberInsertCounts = new Dictionary<Guid, int>();
+
+                foreach (var dto in dtos)
+                {
+                    var entity = new GeneralLedger
+                    {
+                        TransactionId = dto.TransactionId,
+                        GlTransDesc = dto.GlTransDesc,
+                        UserId = dto.UserId,
+                        OpTypeId = dto.OpTypeId,
+                        GlTransDate = dto.GlTransDate,
+                        GlStaffId = dto.GlStaffId,
+                        GlMember = dto.GlMember,
+                        GlPostingDate = dto.GlPostingDate,
+                        GlDebitAmt = dto.GlDebitAmt,
+                        GlCreditAmt = dto.GlCreditAmt,
+                        GlFiscalYear = dto.GlFiscalYear,
+                        GlProjectCode = dto.GlProjectCode,
+                        GlTimestamp = dto.GlTimestamp
+                    };
+
+                    _context.GeneralLedgers.Add(entity);
+
+                    affectedMembers.Add(dto.GlMember);
+
+                    if (memberInsertCounts.ContainsKey(dto.GlMember))
+                        memberInsertCounts[dto.GlMember]++;
+                    else
+                        memberInsertCounts[dto.GlMember] = 1;
+                }
+
+                await _context.SaveChangesAsync();
+
+                // Recalculate balances for all affected members
+                foreach (var memberId in affectedMembers)
+                {
+                    await RecalculateBalancesForMemberAsync(memberId);
+                }
+
+                await transaction.CommitAsync();
+
+                // ✅ Build a summary report for return
+                var memberSummaries = memberInsertCounts.Select(x => new MemberSummaryDto
+                {
+                    MemberId = x.Key,
+                    InsertedCount = x.Value
+                }).ToList();
+
+                return new BulkInsertSummaryDto
+                {
+                    Message = $"Successfully inserted {dtos.Count} records across {affectedMembers.Count} member(s).",
+                    InsertedCount = dtos.Count,
+                    AffectedMembers = memberSummaries
+                };
+            }
+            catch (Exception ex)
+            {
+                await transaction.RollbackAsync();
+                return new BulkInsertSummaryDto
+                {
+                    Message = $"Bulk insert failed: {ex.Message}",
+                    InsertedCount = 0,
+                    AffectedMembers = new List<MemberSummaryDto>()
+                };
+            }
         }
 
 
-        public async Task<GeneralLedgerDto?> UpdateAsync(int id, GeneralLedgerDto dto)
+
+        public async Task<string> UpdateAsync(int id, GeneralLedgerAddDto dto)
         {
-            var entity = await _context.GeneralLedgers.FindAsync(id);
-            if (entity == null) return null;
+            // Start a transaction
+            await using var transaction = await _context.Database.BeginTransactionAsync();
 
-            // Update only editable fields
-            entity.Id = dto.Id;
-            entity.TransactionId = dto.TransactionId;
-            entity.GlTransDesc = dto.GlTransDesc;
-            entity.UserId = dto.UserId;
-            entity.OpTypeId = dto.OpTypeId;
-            entity.GlTransDate = dto.GlTransDate;
-            entity.GlStaffId = dto.GlStaffId;
-            entity.GlMember = dto.GlMember;
-            entity.GlPostingDate = dto.GlPostingDate;
-            entity.GlDebitAmt = dto.GlDebitAmt;
-            entity.GlCreditAmt = dto.GlCreditAmt;
-            entity.GlBalance = dto.GlBalance;
-            entity.GlFiscalYear = dto.GlFiscalYear;
-            entity.ProjectCodes = dto.ProjectCodes;
-            entity.GlTimestamp = dto.GlTimestamp;
-
-
-            await _context.SaveChangesAsync();
-
-            // Load navigation properties for mapping
-            await _context.Entry(entity).Reference(ru => ru.User).LoadAsync();
-            await _context.Entry(entity).Reference(ractype => ractype.GlAccOpsType).LoadAsync();
-            await _context.Entry(entity).Reference(rstaff => rstaff.UserStaff).LoadAsync();
-            await _context.Entry(entity).Reference(rmem => rmem.UserMember).LoadAsync();
-            await _context.Entry(entity).Reference(rpj => rpj.ProjectCodes).LoadAsync();
-
-            // Map to RetrieveDto
-            return new GeneralLedgerDto
+            try
             {
-                Id = entity.Id,
-                TransactionId = entity.TransactionId,
-                GlTransDesc = entity.GlTransDesc,
-                UserId = entity.UserId,
-                User = entity.User,
-                OpTypeId = entity.OpTypeId,
-                GlAccOpsType = entity.GlAccOpsType,
-                GlTransDate = entity.GlTransDate,
-                GlStaffId = entity.GlStaffId,
-                UserStaff = entity.UserStaff,
-                GlMember = entity.GlMember,
-                UserMember = entity.UserMember,
-                GlPostingDate = entity.GlPostingDate,
-                GlDebitAmt = entity.GlDebitAmt,
-                GlCreditAmt = entity.GlCreditAmt,
-                GlBalance = entity.GlBalance,
-                GlFiscalYear = entity.GlFiscalYear,
-                GlProjectCode = entity.GlProjectCode,
-                ProjectCodes = entity.ProjectCodes,
-                GlTimestamp = entity.GlTimestamp
-            };
+                var entity = await _context.GeneralLedgers.FindAsync(id);
+                if (entity == null)
+                    return "Record not found";
+
+                // Update only editable fields (do not update Id)
+                entity.TransactionId = dto.TransactionId;
+                entity.GlTransDesc = dto.GlTransDesc;
+                entity.UserId = dto.UserId;
+                entity.OpTypeId = dto.OpTypeId;
+                entity.GlTransDate = dto.GlTransDate;
+                entity.GlStaffId = dto.GlStaffId;
+                entity.GlMember = dto.GlMember;
+                entity.GlPostingDate = dto.GlPostingDate;
+                entity.GlDebitAmt = dto.GlDebitAmt;
+                entity.GlCreditAmt = dto.GlCreditAmt;
+                entity.GlBalance = dto.GlBalance;
+                entity.GlFiscalYear = dto.GlFiscalYear;
+                entity.GlProjectCode = dto.GlProjectCode;
+                entity.GlTimestamp = dto.GlTimestamp;
+
+                await _context.SaveChangesAsync();
+
+                // Commit transaction if everything succeeded
+                await transaction.CommitAsync();
+
+                return "Updated successfully";
+            }
+            catch (Exception ex)
+            {
+                // Roll back if *anything* fails
+                await transaction.RollbackAsync();
+
+                // Optionally log the exception here (e.g., _logger.LogError(ex, ...))
+                return $"Update failed: {ex.Message}";
+            }
         }
+
+
 
         public async Task<bool> DeleteAsync(int id)
         {
@@ -203,6 +245,8 @@ namespace aspdotnetauth.Services
             return true;
 
         }
+
+       
     }
 
         

@@ -12,6 +12,8 @@ namespace aspdotnetauth.Services
 
         Task<YearsDto?> UpdateAsync(int id, YearsDto dto);
         Task<bool> DeleteAsync(int id);
+
+        Task<IEnumerable<YearsDto>> SearchAsync(string query);
     }
 }
 

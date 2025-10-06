@@ -102,5 +102,26 @@ namespace aspdotnetauth.Services
             await _context.SaveChangesAsync();
             return true;
         }
+
+        public async Task<IEnumerable<TransTypeDto>> SearchAsync(string query)
+        {
+            if (string.IsNullOrWhiteSpace(query) || query.Length < 2)
+            {
+                return Enumerable.Empty<TransTypeDto>();
+            }
+
+            return await _context.TransTypes
+                .AsNoTracking()
+                .Where(mj => EF.Functions.Like(mj.Id.ToString(), $"%{query}%")
+                          || EF.Functions.Like(mj.TranTypeDesc, $"%{query}%"))
+                .OrderBy(mj => mj.Id)
+                .Take(20)
+                .Select(mj => new TransTypeDto
+                {
+                    Id = mj.Id,
+                    TranTypeDesc = mj.TranTypeDesc
+                })
+                .ToListAsync();
+        }
     }
 }

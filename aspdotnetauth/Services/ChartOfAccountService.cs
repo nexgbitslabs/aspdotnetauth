@@ -78,23 +78,6 @@ namespace aspdotnetauth.Services
 
                 _context.ChartOfAccounts.Add(entity);
                 await _context.SaveChangesAsync();
-
-              
-
-                // Retrieve the inserted entity with MajorAccount navigation
-                //var insertedEntity = await _context.ChartOfAccounts
-                //    .Include(ca => ca.MajorAccount)
-                //    .FirstAsync(ca => ca.Id == entity.Id);
-
-                //inserted.Add(new ChartofAccountDto
-                //{
-                //    Id = insertedEntity.Id,
-                //    AccNo = insertedEntity.AccNo,
-                //    AccDesc = insertedEntity.AccDesc,
-                //    MajorAccountId = insertedEntity.MajorAccountId,
-                //    MajorAccount = insertedEntity.MajorAccount,
-                //    AccOrder = insertedEntity.AccOrder
-                //});
             }
 
             return (inserted, skipped);
@@ -139,6 +122,28 @@ namespace aspdotnetauth.Services
             await _context.SaveChangesAsync();
             return true;
 
+        }
+
+        public async Task<IEnumerable<ChartofAccountDto>> SearchAsync(string query)
+        {
+            if (string.IsNullOrWhiteSpace(query) || query.Length < 2)
+            {
+                return Enumerable.Empty<ChartofAccountDto>();
+            }
+
+            return await _context.ChartOfAccounts
+                .AsNoTracking()
+                .Where(mj => EF.Functions.Like(mj.AccDesc, $"%{query}%")
+                          || EF.Functions.Like(mj.AccNo.ToString(), $"%{query}%"))
+                .OrderBy(mj => mj.Id)
+                .Take(20)
+                .Select(mj => new ChartofAccountDto
+                {
+                    Id = mj.Id,
+                    AccNo = mj.AccNo,
+                    AccDesc = mj.AccDesc
+                })
+                .ToListAsync();
         }
 
 

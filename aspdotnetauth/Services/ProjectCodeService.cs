@@ -90,5 +90,27 @@ namespace aspdotnetauth.Services
             await _context.SaveChangesAsync();
             return true;
         }
+
+        public async Task<IEnumerable<ProjectCodesDto>> SearchAsync(string query)
+        {
+            if (string.IsNullOrWhiteSpace(query) || query.Length < 2)
+            {
+                return Enumerable.Empty<ProjectCodesDto>();
+            }
+
+            return await _context.ProjectCodes
+                .AsNoTracking()
+                .Where(mj => EF.Functions.Like(mj.ProjectCodeId, $"%{query}%")
+                          || EF.Functions.Like(mj.ProjectDesc, $"%{query}%"))
+                .OrderBy(mj => mj.Id)
+                .Take(20)
+                .Select(mj => new ProjectCodesDto
+                {
+                    Id = mj.Id,
+                    ProjectCodeId = mj.ProjectCodeId,
+                    ProjectDesc = mj.ProjectDesc,
+                })
+                .ToListAsync();
+        }
     }
 }

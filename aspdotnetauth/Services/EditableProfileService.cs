@@ -1,6 +1,7 @@
 ﻿using aspdotnetauth.Data;
 using aspdotnetauth.Entities;
 using aspdotnetauth.Models;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.VisualBasic;
 
@@ -9,6 +10,8 @@ namespace aspdotnetauth.Services
     public class EditableProfileService : IEditableProfileService
     {
         private readonly UserDbContext _context;
+
+        public object EditableProfiles { get; internal set; }
 
         public EditableProfileService(UserDbContext context)
         {
@@ -24,6 +27,8 @@ namespace aspdotnetauth.Services
                     Id = ep.Id,
                     UserId = ep.UserId,
                     UserName = ep.User.Username,
+                    FirstName = ep.FirstName,
+                    LastName = ep.LastName,
                     Title = ep.Title.TitleDesc,
                     ProfileImg = ep.ProfileImg,
                     MemberId = ep.MemberId,
@@ -133,5 +138,63 @@ namespace aspdotnetauth.Services
             return true;
 
         }
+
+        public async Task<IEnumerable<EditableProfileRetrieveDto>> SearchAsync(string query)
+        {
+            if (string.IsNullOrWhiteSpace(query) || query.Length < 2)
+            {
+                return Enumerable.Empty<EditableProfileRetrieveDto>();
+            }
+
+            return await _context.EditableProfiles
+                .AsNoTracking()
+                .Where(u =>
+                    EF.Functions.Like(u.FirstName, $"%{query}%") ||
+                    EF.Functions.Like(u.LastName, $"%{query}%") ||
+                    EF.Functions.Like(u.MemberId, $"%{query}%")
+                )
+                .OrderBy(u => u.Id)
+                .Take(20)
+                .Select(u => new EditableProfileRetrieveDto
+                {
+                    Id = u.Id,
+                    FirstName = u.FirstName,
+                    LastName = u.LastName,
+                    MemberId = u.MemberId,
+                    UserId = u.UserId
+                })
+                .ToListAsync();
+        }
+
+        public async Task<string> UploadProfileImageAsync(Guid userId, IFormFile file)
+        {
+            if (file == null || file.Length == 0)
+                throw new ArgumentException("No file provided.");
+
+            var profile = await _context.EditableProfiles.FirstOrDefaultAsync(p => p.UserId == userId);
+            if (profile == null)
+                throw new InvalidOperationException("Profile not found.");
+
+            var uploadsFolder = Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "profile-images");
+            if (!Directory.Exists(uploadsFolder))
+                Directory.CreateDirectory(uploadsFolder);
+
+            var fileExt = Path.GetExtension(file.FileName);
+            var fileName = $"{Guid.NewGuid()}{fileExt}";
+            var filePath = Path.Combine(uploadsFolder, fileName);
+
+            using var stream = new FileStream(filePath, FileMode.Create);
+            await file.CopyToAsync(stream);
+
+            profile.ProfileImg = $"/profile-images/{fileName}";
+            profile.UpdatedAt = DateTime.UtcNow;
+
+            await _context.SaveChangesAsync();
+
+            return profile.ProfileImg;
+        }
+
+
+
     }
 }

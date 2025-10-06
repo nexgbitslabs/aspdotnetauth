@@ -21,57 +21,124 @@ namespace aspdotnetauth.Services
     public class AuthService(UserDbContext context, IConfiguration configuration) : IAuthService
     {
         //----REGISTER METHOD
-        public async Task<User?> RegisterAsync(UserDto request)
+        //public async Task<User?> RegisterAsync(UserDto request)
+        //{
+        //    // Check if user exists
+        //    if (await context.Users.AnyAsync(u => u.Username == request.Username))
+        //    {
+        //        return null;
+        //    }
+
+        //    var passwordHasher = new PasswordHasher<User>();
+
+        //    // Create new user
+        //    var user = new User
+        //    {
+        //        Id = Guid.NewGuid(),
+        //        Username = request.Username,
+        //        Role = request.Role,
+        //        PasswordHash = passwordHasher.HashPassword(null!, request.Password),
+
+        //        // Enable MFA by default (optional)
+        //        IsMfaEnabled = false,
+        //        MfaSecret = Base32Encoding.ToString(KeyGeneration.GenerateRandomKey(20)),
+        //        PreferredMfaMethod = request.MfaMethod
+
+        //        //MfaSecret = null      // Not generated yet
+        //    };
+
+        //    context.Users.Add(user);
+        //    await context.SaveChangesAsync();
+
+        //    // Create related EditableProfile
+        //    var profile = new EditableProfile
+        //    {
+        //        UserId = user.Id,       // Link profile to the newly created user
+        //        ProfileImg = string.Empty,
+        //        MemberId = string.Empty,
+        //        Dob = null,
+        //        TitleId = 1,
+        //        Residence = string.Empty,
+        //        DateJoined = DateTime.UtcNow,
+        //        Gender = string.Empty,
+        //        Status = string.Empty,
+        //        Bio = string.Empty,
+        //        CreatedAt = DateTime.UtcNow
+        //    };
+
+        //    context.EditableProfiles.Add(profile);
+        //    await context.SaveChangesAsync(); // Save the profile
+
+        //    return user;
+        //}
+        public async Task<User?> RegisterAsync(RegisterUserDto request)
         {
-            // Check if user exists
+            // 1️⃣ Check if username already exists
             if (await context.Users.AnyAsync(u => u.Username == request.Username))
-            {
                 return null;
+
+            // 2️⃣ Check if a similar editable profile already exists
+            if (!string.IsNullOrWhiteSpace(request.FirstName) && !string.IsNullOrWhiteSpace(request.LastName) && request.Dob != null)
+            {
+                bool profileExists = await context.EditableProfiles.AnyAsync(p =>
+                    ((p.FirstName == request.FirstName && p.Dob == request.Dob) ||
+                     (p.LastName == request.LastName && p.Dob == request.Dob))
+                );
+
+                if (profileExists)
+                {
+                    throw new InvalidOperationException("A user profile with the same name and date of birth already exists.");
+                }
             }
 
-            var passwordHasher = new PasswordHasher<User>();
+            using var transaction = await context.Database.BeginTransactionAsync();
 
-            // Create new user
-            var user = new User
+            try
             {
-                Id = Guid.NewGuid(),
-                Username = request.Username,
-                Role = request.Role,
-                PasswordHash = passwordHasher.HashPassword(null!, request.Password),
+                var passwordHasher = new PasswordHasher<User>();
 
-                // Enable MFA by default (optional)
-                IsMfaEnabled = false,
-                MfaSecret = Base32Encoding.ToString(KeyGeneration.GenerateRandomKey(20)),
-                PreferredMfaMethod = request.MfaMethod
+                var user = new User
+                {
+                    Id = Guid.NewGuid(),
+                    Username = request.Username,
+                    Role = request.Role,
+                    PasswordHash = passwordHasher.HashPassword(null!, request.Password),
+                    IsMfaEnabled = false,
+                    MfaSecret = Base32Encoding.ToString(KeyGeneration.GenerateRandomKey(20)),
+                    PreferredMfaMethod = request.MfaMethod
+                };
 
-                //MfaSecret = null      // Not generated yet
-            };
+                context.Users.Add(user);
+                await context.SaveChangesAsync();
 
-            context.Users.Add(user);
-            await context.SaveChangesAsync();
+                var profile = new EditableProfile
+                {
+                    UserId = user.Id,
+                    FirstName = request.FirstName ?? string.Empty,
+                    LastName = request.LastName ?? string.Empty,
+                    ProfileImg = request.ProfileImg ?? string.Empty,
+                    MemberId = request.MemberId ?? string.Empty,
+                    Dob = request.Dob,
+                    TitleId = request.TitleId ?? 1,
+                    Residence = request.Residence ?? string.Empty,
+                    DateJoined = request.DateJoined ?? DateTime.UtcNow,
+                    Gender = request.Gender ?? string.Empty,
+                    Status = request.Status ?? "Active",
+                    Bio = request.Bio ?? string.Empty,
+                    CreatedAt = DateTime.UtcNow
+                };
 
-            // Create related EditableProfile
-            var profile = new EditableProfile
+                context.EditableProfiles.Add(profile);
+                await context.SaveChangesAsync();
+
+                await transaction.CommitAsync();
+                return user;
+            }
+            catch
             {
-                UserId = user.Id,       // Link profile to the newly created user
-                ProfileImg = string.Empty,
-                MemberId = string.Empty,
-                Dob = null,
-                TitleId = 1,
-                Residence = string.Empty,
-                DateJoined = DateTime.UtcNow,
-                Gender = string.Empty,
-                Status = string.Empty,
-                Bio = string.Empty,
-                CreatedAt = DateTime.UtcNow
-            };
-
-            context.EditableProfiles.Add(profile);
-            await context.SaveChangesAsync(); // Save the profile
-
-            return user;
-
-
+                await transaction.RollbackAsync();
+                throw;
+            }
         }
         public async Task<TokenResponseDto?> LoginAsync(UserDto request)
         {
@@ -342,8 +409,5 @@ namespace aspdotnetauth.Services
                 throw;
             }
         }
-
-
-
     }
 }

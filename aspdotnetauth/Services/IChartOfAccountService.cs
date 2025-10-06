@@ -12,5 +12,7 @@ namespace aspdotnetauth.Services
 
         Task<ChartOfAccountAddDto?> UpdateAsync(int id, ChartOfAccountAddDto dto);
         Task<bool> DeleteAsync(int id);
+
+        Task<IEnumerable<ChartofAccountDto>> SearchAsync(string query);
     }
 }

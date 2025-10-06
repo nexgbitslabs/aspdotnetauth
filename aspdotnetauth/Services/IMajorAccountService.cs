@@ -12,5 +12,8 @@ namespace aspdotnetauth.Services
 
         Task<MajorAccountDto?> UpdateAsync(int id, MajorAccountDto dto);
         Task<bool> DeleteAsync(int id);
+
+        Task<IEnumerable<MajorAccountDto>> SearchAsync(string query);
+
     }
 }

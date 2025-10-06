@@ -12,5 +12,7 @@ namespace aspdotnetauth.Services
 
         Task<TransTypeDto?> UpdateAsync(int id, TransTypeDto dto);
         Task<bool> DeleteAsync(int id);
+
+        Task<IEnumerable<TransTypeDto>> SearchAsync(string query);
     }
 }

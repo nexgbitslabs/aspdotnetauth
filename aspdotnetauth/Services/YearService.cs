@@ -110,6 +110,27 @@ namespace aspdotnetauth.Services
             return true;
         }
 
-      
+        public async Task<IEnumerable<YearsDto>> SearchAsync(string query)
+        {
+            if (string.IsNullOrWhiteSpace(query) || query.Length < 2)
+            {
+                return Enumerable.Empty<YearsDto>();
+            }
+
+            return await _context.Years
+                .AsNoTracking()
+                .Where(mj => EF.Functions.Like(mj.Id.ToString(), $"%{query}%")
+                          || EF.Functions.Like(mj.YearDesc, $"%{query}%"))
+                .OrderBy(mj => mj.Id)
+                .Take(20)
+                .Select(mj => new YearsDto
+                {
+                    Id = mj.Id,
+                    YearDesc = mj.YearDesc
+                })
+                .ToListAsync();
+        }
+
+
     }
 }

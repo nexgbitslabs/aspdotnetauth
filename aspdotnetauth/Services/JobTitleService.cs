@@ -108,5 +108,27 @@ namespace aspdotnetauth.Services
             await _context.SaveChangesAsync();
             return true;    
         }
+
+        public async Task<IEnumerable<JobTitleDto>> SearchAsync(string query)
+        {
+            if (string.IsNullOrWhiteSpace(query) || query.Length < 2)
+            {
+                return Enumerable.Empty<JobTitleDto>();
+            }
+
+            return await _context.JobTitles
+                .AsNoTracking()
+                .Where(mj => EF.Functions.Like(mj.Id.ToString(), $"%{query}%")
+                          || EF.Functions.Like(mj.TitleDesc, $"%{query}%"))
+                .OrderBy(mj => mj.Id)
+                .Take(20)
+                .Select(mj => new JobTitleDto
+                {
+                    Id = mj.Id,
+                    TitleDesc = mj.TitleDesc,
+                    TitleCode = mj.TitleCode
+                })
+                .ToListAsync();
+        }
     }
 }
